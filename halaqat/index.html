@@ -517,10 +517,10 @@ const FLAGS=['shm','init','thu','abs','exam','talk'];
 const hasAny=(st,d)=>!!(st.rec&&st.rec[d]&&Object.keys(st.rec[d]).some(k=>!FLAGS.includes(k)));
 /* ===== النقاط: تُحسب مباشرة من التسجيلات فتتحدّث مع كل تسميع ===== */
 /* نظام النقاط:
-   التسميع: بلا أخطاء 3 · بخطأ واحد 2 · بتقدير ممتاز (2-3 أخطاء) 1
+   التسميع: بلا أخطاء 3 · بخطأ واحد 2 · بتقدير ممتاز (حتى 5 أخطاء) 1
    مراجعة أمس / المراجعة العامة 1 · الاختبار الشهري بتقدير ممتاز (27 من 30 فأكثر) 5
    الحضور اليومي 1 · الشماغ 1 · المبادرات والضيافة 1 · إلقاء كلمة 3 */
-const HIFZ_MAXERR=3, EXAM_EXC=27;
+const HIFZ_MAXERR=5, EXAM_EXC=27;
 const FLAGPTS={shm:1,init:1,talk:3,thu:1};
 const PT_ORDER=['hifz','yesterday','nas','exam','att','shm','init','talk'];
 const PT_LAB={hifz:'التسميع',yesterday:'مراجعة أمس',nas:'المراجعة العامة',exam:'الاختبار',att:'الحضور اليومي',shm:'الشماغ',init:'مبادرات وضيافة',talk:'إلقاء كلمة'};
@@ -994,9 +994,15 @@ function prefillPos(st,d,kind){
     const f=rs[0].r,l=rs[rs.length-1].r;
     return{s1:f.s1,a1:f.a1,s2:l.s2,a2:l.a2,hint:'تم وضع مقطع آخر '+(rs.length===1?'تسميع':rs.length===2?'تسميعتين':'ثلاث تسميعات')+' سمّعها الطالب للمراجعة، عدّله إن لزم.'};
   }
-  if(kind!=='hifz')return null;
-  const base=last?{s:last.r.s2,a:last.r.a2}:{s:st.rs,a:st.ra||0};
-  const txt='آخر ما سمّعه: سورة '+SN[base.s-1]+(base.a?' آية '+base.a:'');
+  if(kind!=='hifz'&&kind!=='nas')return null;
+  let lastK=last;
+  if(kind==='nas'){
+    lastK=null;
+    for(const k of Object.keys(st.rec||{})){const r=st.rec[k].nas;if(r&&k<d&&(!lastK||k>lastK.d))lastK={d:k,r}}
+    if(!lastK)return null;
+  }
+  const base=lastK?{s:lastK.r.s2,a:lastK.r.a2}:{s:st.rs,a:st.ra||0};
+  const txt=(kind==='nas'?'آخر ما راجعه في المراجعة العامة: سورة ':'آخر ما سمّعه: سورة ')+SN[base.s-1]+(base.a?' آية '+base.a:'');
   if(!base.a)return{s1:base.s,s2:base.s,hint:txt};
   if(base.a<AC[base.s-1])return{s1:base.s,a1:base.a+1,s2:base.s,hint:txt+' — تم وضع الآية التالية للبداية.'};
   if(base.s>1)return{s1:base.s-1,a1:1,s2:base.s-1,hint:txt+' — بدأ من السورة التالية.'};
@@ -1860,7 +1866,7 @@ function pointsView(hid){
         ${[['day','يوم'],['week','الأسبوع'],['month','الشهر'],['all','الكل']].map(([k,v])=>`<button type="button" role="tab" data-p="${k}" aria-selected="${PS.p===k}">${v}</button>`).join('')}
       </div>
       <div class="card"><b>${lab}</b><div class="note" style="margin-top:4px">مجموع نقاط الحلقة: ${ptsTxt(sum)}</div>
-        <div class="note" style="margin-top:4px">التسميع: بلا أخطاء 3 نقاط · بخطأ واحد نقطتان · بتقدير ممتاز نقطة · مراجعة أمس والمراجعة العامة نقطة · الاختبار بتقدير ممتاز 5 نقاط · الحضور اليومي نقطة · الشماغ نقطة · المبادرات والضيافة نقطة · إلقاء كلمة 3 نقاط</div></div>
+        <div class="note" style="margin-top:4px">التسميع: بلا أخطاء 3 نقاط · بخطأ واحد نقطتان · بتقدير ممتاز (حتى 5 أخطاء) نقطة · مراجعة أمس والمراجعة العامة نقطة · الاختبار بتقدير ممتاز 5 نقاط · الحضور اليومي نقطة · الشماغ نقطة · المبادرات والضيافة نقطة · إلقاء كلمة 3 نقاط</div></div>
       ${PS.p==='day'?`<div class="daypick"><button class="btn sm" type="button" data-dd="-1" aria-label="اليوم السابق">${I.back}</button><input type="date" id="pt-d" class="inp" value="${PS.d}"><button class="btn sm" type="button" data-dd="1" aria-label="اليوم التالي"><span style="transform:scaleX(-1);display:grid">${I.back}</span></button></div>`:''}
       <button class="btn pri block" type="button" data-site>${I.up}${PS.p==='day'?'رفع نقاط هذا اليوم إلى الموقع':'رفع النقاط إلى الموقع'}</button>
       ${rows.length?rows.map(r=>`<article class="pt-row">
