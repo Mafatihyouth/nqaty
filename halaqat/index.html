@@ -431,7 +431,7 @@ let col=null,saved={},timer=null,flushing=false,again=false;
 function toDocs(){
   const D={meta:{rev:S.rev,halaqat:S.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage,off:h.off||{},sched:schedOf(h),ws:h.ws===6?6:0,sup:h.sup||'',ex:h.ex||{},term:h.term||null}))}};
   for(const h of S.halaqat)h.students.forEach((st,n)=>{
-    D['s_'+st.id]={id:st.id,hid:h.id,n,name:st.name,stage:st.stage,quota:st.quota,rs:st.rs,ra:st.ra||0,phone:st.phone||'',up:st.up||0,upd:st.upd||{},tr:st.tr||null};
+    D['s_'+st.id]={id:st.id,hid:h.id,n,name:st.name,stage:st.stage,quota:st.quota,rs:st.rs,ra:st.ra||0,phone:st.phone||'',up:st.up||0,upd:st.upd||{},tr:st.tr||null,tx:st.tx||null};
     const by={};
     for(const [d,v] of Object.entries(st.rec||{}))(by[d.slice(0,7)]??={})[d]=v;
     for(const [m,days] of Object.entries(by))D['r_'+st.id+'_'+m.replace('-','')]={sid:st.id,days};
@@ -443,7 +443,7 @@ function fromDocs(docs){
   const byId=Object.fromEntries(halaqat.map(h=>[h.id,h]));
   const sts={};
   for(const [k,v] of Object.entries(docs)){
-    if(k.startsWith('s_')&&byId[v.hid]){const st={id:v.id,name:v.name,stage:v.stage,quota:v.quota,rs:v.rs,ra:v.ra||0,phone:v.phone||'',up:v.up||0,upd:v.upd||{},tr:v.tr||undefined,rec:{},n:v.n||0};sts[v.id]=st;byId[v.hid].students.push(st)}
+    if(k.startsWith('s_')&&byId[v.hid]){const st={id:v.id,name:v.name,stage:v.stage,quota:v.quota,rs:v.rs,ra:v.ra||0,phone:v.phone||'',up:v.up||0,upd:v.upd||{},tr:v.tr||undefined,tx:v.tx||undefined,rec:{},n:v.n||0};sts[v.id]=st;byId[v.hid].students.push(st)}
   }
   for(const [k,v] of Object.entries(docs)){
     if(k.startsWith('r_')&&sts[v.sid])Object.assign(sts[v.sid].rec,v.days||{});
@@ -889,7 +889,7 @@ function backupSheet(){
   };
   confirmBtn($('#b-go',el),'اضغط مرة أخرى لتأكيد الاستبدال',()=>{
     if(!pending)return;
-    S={rev:Date.now(),halaqat:pending.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage||'مختلطة',off:h.off||{},sched:Array.isArray(h.sched)&&h.sched.length===7?h.sched.map(Boolean):SCHED0.slice(),ws:h.ws===6?6:0,sup:h.sup||'',term:h.term||undefined,students:h.students.map(s=>({tr:s.tr||undefined,id:s.id,name:s.name,stage:s.stage||'ابتدائي',quota:+s.quota,rs:+s.rs||1,ra:+s.ra||0,phone:s.phone||'',up:+s.up||0,upd:s.upd||{},rec:s.rec||{}}))}))};
+    S={rev:Date.now(),halaqat:pending.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage||'مختلطة',off:h.off||{},sched:Array.isArray(h.sched)&&h.sched.length===7?h.sched.map(Boolean):SCHED0.slice(),ws:h.ws===6?6:0,sup:h.sup||'',term:h.term||undefined,students:h.students.map(s=>({tr:s.tr||undefined,tx:s.tx||undefined,id:s.id,name:s.name,stage:s.stage||'ابتدائي',quota:+s.quota,rs:+s.rs||1,ra:+s.ra||0,phone:s.phone||'',up:+s.up||0,upd:s.upd||{},rec:s.rec||{}}))}))};
     persist();closeTop();UI.screen='halaqat';UI.hid=null;UI.open=null;render();toast('تم استرجاع البيانات');
   });
 }
@@ -1444,6 +1444,7 @@ function reportView(hid){
     if(mw){const mm=monthModel(h,RS.mo),row=mm.rows.find(r=>r.st.id===mw.dataset.mwa);if(!row)return;const n=normPhone(row.st.phone);if(!phoneOk(n)){toast('أضف رقم ولي الأمر من «بيانات الطالب» أولاً');return}return waOpen(n,waMonthText(mm,row))}
     const tw=e.target.closest('[data-twa]');
     if(tw){const tm=termModel(h);if(!tm)return;const row=tm.rows.find(r=>r.st.id===tw.dataset.twa);if(!row)return;const n=normPhone(row.st.phone);if(!phoneOk(n)){toast('أضف رقم ولي الأمر من «بيانات الطالب» أولاً');return}return waOpen(n,waTermText(tm,row))}
+    const tx=e.target.closest('[data-tx]');if(tx){const st=h.students.find(x=>x.id===tx.dataset.tx);if(st)termExamSheet(h,st,draw);return}
     const te=e.target.closest('[data-tedit]');if(te)return termSheet(h,draw);
     const tp=e.target.closest('[data-tpos]');if(tp){const st=h.students.find(x=>x.id===tp.dataset.tpos);if(st)termPosSheet(h,st,draw);return}
     const t=e.target.closest('[data-tab]');if(t){RS.tab=t.dataset.tab;return draw()}
@@ -1592,6 +1593,29 @@ function termModel(h){
   });
   return{h,T,sk:T.s,end,days,rows,term:true,counted:days.filter(d=>d.s==='counted').length,thuDays:days.filter(d=>d.s==='att').length,running:T.e>=today()};
 }
+/* اختبار نهاية الترم: خمسة أسئلة × 10 + مواظبة 20 + ضبط 10 + إنجاز 10 + سلوك 10 (يحددها المعلم) = 100 */
+const TX_F=[['q1','السؤال الأول',10],['q2','السؤال الثاني',10],['q3','السؤال الثالث',10],['q4','السؤال الرابع',10],['q5','السؤال الخامس',10],['mw','المواظبة',20],['dh','الضبط',10],['en','الإنجاز',10],['sl','السلوك',10]];
+const txTot=t=>Math.round(TX_F.reduce((a,[k])=>a+(Number(t&&t[k])||0),0)*10)/10;
+const txQ=t=>Math.round(['q1','q2','q3','q4','q5'].reduce((a,k)=>a+(Number(t&&t[k])||0),0)*10)/10;
+const txLine=t=>'درجة الاختبار: '+numTxt(txTot(t))+' من 100 (الأسئلة '+numTxt(txQ(t))+'/50 · المواظبة '+numTxt(+t.mw||0)+'/20 · الضبط '+numTxt(+t.dh||0)+'/10 · الإنجاز '+numTxt(+t.en||0)+'/10 · السلوك '+numTxt(+t.sl||0)+'/10)';
+function termExamSheet(h,st,after){
+  const t=st.tx||{};
+  const el=sheet('اختبار نهاية الترم',st.name,`
+    <p class="note">خمسة أسئلة، كل سؤال من 10. ثم درجات المواظبة (من 20) والضبط والإنجاز والسلوك (من 10 لكل منها) يحددها المعلم. المجموع من 100.</p>
+    ${TX_F.map(([k,l,mx])=>`<div class="fld"><label for="x-${k}">${l} (من ${mx})</label><input id="x-${k}" class="inp" type="number" inputmode="decimal" min="0" max="${mx}" step="0.5" value="${t[k]!=null&&t[k]!==''?t[k]:''}" placeholder="0"></div>`).join('')}
+    <div class="prev" aria-live="polite"><span>المجموع <b id="x-tot">0</b> من 100</span></div>
+    <p class="msg" id="x-m" role="alert"></p>`,
+    `<button class="btn pri block" type="button" id="x-go">حفظ الدرجات</button>${st.tx?'<button class="btn danger block" type="button" id="x-del">مسح الدرجات</button>':''}`);
+  const read=()=>{const o={};TX_F.forEach(([k])=>{const v=$('#x-'+k,el).value.trim();o[k]=v===''?0:Number(v)});return o};
+  const upd=()=>{$('#x-tot',el).textContent=numTxt(txTot(read()))};
+  TX_F.forEach(([k])=>$('#x-'+k,el).addEventListener('input',upd));upd();
+  $('#x-go',el).onclick=()=>{
+    const o=read();
+    for(const [k,l,mx] of TX_F){if(!Number.isFinite(o[k])||o[k]<0||o[k]>mx){$('#x-m',el).textContent=l+': اكتب رقماً بين 0 و'+mx+'.';return}}
+    st.tx=o;persist();closeTop();after&&after();toast('تم حفظ درجة الترم');
+  };
+  const d=$('#x-del',el);if(d)confirmBtn(d,'اضغط مرة أخرى للمسح',()=>{delete st.tx;persist();closeTop();after&&after();toast('تم مسح الدرجات')});
+}
 const termPages=n=>n==null?'':numTxt(n/15)+' صفحة';
 function termRange(r){
   if(!r.from&&!r.to)return 'لا يوجد حفظ مسجّل';
@@ -1619,7 +1643,9 @@ function termHtml(m,noStudents){
     ${r.rl!=null?`<div class="wnums"><span>المقدار <b>${termPages(r.rl)}</b></span><span>≈ <b>${r.rl}</b> سطر</span></div>`:''}
     <div class="wnums"><span>غاب <b>${r.absent}</b></span><span>لم يسمّع <b>${r.nolog}</b></span>${r.thuDays?`<span>الخميس <b>${r.thuPres}/${r.thuDays}</b></span>`:''}${r.recDays?`<span>الأخطاء <b>${r.errs}</b></span>`:''}</div>
     ${r.exams.map(x=>`<p class="note" style="margin-top:4px">📝 الاختبار (${dateTxt(x.k)}): ${examTxt(x.e)}</p>`).join('')}
-    <div class="foot2" style="margin-top:8px"><button class="btn soft sm" type="button" data-tpos="${r.st.id}">تعديل سورة البداية</button><button class="btn wa sm" type="button" data-twa="${r.st.id}">${I.wa}إرسال لولي الأمر</button></div>
+    ${r.st.tx?`<div class="exam" style="margin-top:8px"><b>اختبار نهاية الترم: ${numTxt(txTot(r.st.tx))} من 100</b><p class="note" style="margin-top:4px">الأسئلة ${numTxt(txQ(r.st.tx))}/50 · المواظبة ${numTxt(+r.st.tx.mw||0)}/20 · الضبط ${numTxt(+r.st.tx.dh||0)}/10 · الإنجاز ${numTxt(+r.st.tx.en||0)}/10 · السلوك ${numTxt(+r.st.tx.sl||0)}/10</p></div>`:''}
+    <div class="foot2" style="margin-top:8px"><button class="btn soft sm" type="button" data-tpos="${r.st.id}">تعديل سورة البداية</button><button class="btn soft sm" type="button" data-tx="${r.st.id}">${r.st.tx?'تعديل درجات الترم':'اختبار الترم'}</button></div>
+    <button class="btn wa sm block" type="button" data-twa="${r.st.id}" style="margin-top:8px">${I.wa}إرسال لولي الأمر</button>
   </article>`).join('')}`;
 }
 function waTermText(m,r){
@@ -1632,6 +1658,7 @@ function waTermText(m,r){
   if(r.thuDays)L.push('حضور الخميس: '+r.thuPres+' من '+r.thuDays);
   if(r.recDays)L.push('مجموع أخطاء الحفظ: '+r.errs);
   L.push('نقاط الترم: '+numTxt(r.pts));
+  if(st.tx){L.push('');L.push('📝 *اختبار نهاية الترم: '+numTxt(txTot(st.tx))+' من 100*');L.push('الأسئلة: '+numTxt(txQ(st.tx))+' من 50');L.push('المواظبة: '+numTxt(+st.tx.mw||0)+' من 20 · الضبط: '+numTxt(+st.tx.dh||0)+' من 10');L.push('الإنجاز: '+numTxt(+st.tx.en||0)+' من 10 · السلوك: '+numTxt(+st.tx.sl||0)+' من 10')}
   r.exams.forEach(x=>L.push('📝 الاختبار الشهري ('+dateTxt(x.k)+'): '+examTxt(x.e)));
   L.push('');L.push('حلقات أبوبكر الصديق');
   return L.join('\n');
@@ -1641,7 +1668,7 @@ function waTermGeneral(m){
   if(!m.counted||!m.rows.length)L.push('لا توجد أيام محسوبة في هذا الترم.');
   else{
     L.push('الأيام المحسوبة: '+m.counted);L.push('');
-    m.rows.slice().sort((a,b)=>b.pts-a.pts).forEach(r=>L.push('• '+r.st.name+' — '+(r.rl!=null?termPages(r.rl)+' · ':'')+numTxt(r.pts)+' نقطة'+(r.absent?' — غاب '+dayTxt(r.absent):'')+(r.exams.length?' — الاختبار: '+r.exams.map(x=>numTxt(examTot(x.e))+'/30').join('، '):'')));
+    m.rows.slice().sort((a,b)=>b.pts-a.pts).forEach(r=>L.push('• '+r.st.name+' — '+(r.rl!=null?termPages(r.rl)+' · ':'')+numTxt(r.pts)+' نقطة'+(r.absent?' — غاب '+dayTxt(r.absent):'')+(r.exams.length?' — الاختبار: '+r.exams.map(x=>numTxt(examTot(x.e))+'/30').join('، '):'')+(r.st.tx?' — اختبار الترم: '+numTxt(txTot(r.st.tx))+'/100':'')));
   }
   L.push('');L.push('حلقات أبوبكر الصديق');
   return L.join('\n');
@@ -1700,7 +1727,7 @@ async function renderTerm(m){
     y=346;const rows=m.rows,pad=28,IWc0=984-56;
     P.t('الأيام المحسوبة: '+m.counted+' · عدد الطلاب '+rows.length,XR,y+8,{s:28,w:700,c:CP.deep});y+=40;
     for(const r of rows){
-      const ex=r.exams.length,ch=232+(ex?44:0),top=y;
+      const ex=r.exams.length,tx=r.st.tx,ch=232+(ex?44:0)+(tx?92:0),top=y;
       P.rr(IM,top,984,ch,22,CP.bg,CP.line,2);
       const stl=numTxt(r.pts)+' نقطة',pw=P.tw(stl,28,800)+44;
       P.pill(stl,IM+pad+pw,top+52,CP.st.ahead[0],CP.st.ahead[1],28);
@@ -1709,6 +1736,10 @@ async function renderTerm(m){
       P.t(r.rl!=null?'المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر)':'—',XR-pad,top+160,{s:30,w:800});
       P.t('غاب '+r.absent+' · لم يسمّع '+r.nolog+(r.thuDays?' · الخميس '+r.thuPres+'/'+r.thuDays:'')+(r.recDays?' · الأخطاء '+r.errs:''),XR-pad,top+206,{s:26,w:500,c:CP.muted});
       if(ex)P.t(P.fit('الاختبار الشهري: '+r.exams.map(x=>numTxt(examTot(x.e))+' من 30').join('، '),IWc0,26,800),XR-pad,top+250,{s:26,w:800,c:CP.deep});
+      if(tx){const ty=top+232+(ex?44:0);
+        P.rr(IM+pad,ty-8,984-pad*2,76,16,CP.soft);
+        P.t('اختبار نهاية الترم: '+numTxt(txTot(tx))+' من 100',XR-pad-16,ty+26,{s:32,w:800,c:CP.deep});
+        P.t(P.fit('الأسئلة '+numTxt(txQ(tx))+'/50 · المواظبة '+numTxt(+tx.mw||0)+'/20 · الضبط '+numTxt(+tx.dh||0)+'/10 · الإنجاز '+numTxt(+tx.en||0)+'/10 · السلوك '+numTxt(+tx.sl||0)+'/10',IWc0-32,24,500),XR-pad-16,ty+56,{s:24,w:500,c:CP.muted})}
       y+=ch+18;
     }
     P.t('صدر بتاريخ '+dateTxt(today())+' '+new Date().getFullYear(),IW/2,y+34,{s:24,w:500,c:CP.muted,a:'center'});
