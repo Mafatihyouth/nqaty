@@ -429,9 +429,9 @@ const UI={screen:'halaqat',hid:null,open:null,sel:today(),mode:'A',sync:LSOK?'lo
 let col=null,saved={},timer=null,flushing=false,again=false;
 
 function toDocs(){
-  const D={meta:{rev:S.rev,halaqat:S.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage,off:h.off||{},sched:schedOf(h),ws:h.ws===6?6:0,sup:h.sup||'',ex:h.ex||{}}))}};
+  const D={meta:{rev:S.rev,halaqat:S.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage,off:h.off||{},sched:schedOf(h),ws:h.ws===6?6:0,sup:h.sup||'',ex:h.ex||{},term:h.term||null}))}};
   for(const h of S.halaqat)h.students.forEach((st,n)=>{
-    D['s_'+st.id]={id:st.id,hid:h.id,n,name:st.name,stage:st.stage,quota:st.quota,rs:st.rs,ra:st.ra||0,phone:st.phone||'',up:st.up||0,upd:st.upd||{}};
+    D['s_'+st.id]={id:st.id,hid:h.id,n,name:st.name,stage:st.stage,quota:st.quota,rs:st.rs,ra:st.ra||0,phone:st.phone||'',up:st.up||0,upd:st.upd||{},tr:st.tr||null};
     const by={};
     for(const [d,v] of Object.entries(st.rec||{}))(by[d.slice(0,7)]??={})[d]=v;
     for(const [m,days] of Object.entries(by))D['r_'+st.id+'_'+m.replace('-','')]={sid:st.id,days};
@@ -443,7 +443,7 @@ function fromDocs(docs){
   const byId=Object.fromEntries(halaqat.map(h=>[h.id,h]));
   const sts={};
   for(const [k,v] of Object.entries(docs)){
-    if(k.startsWith('s_')&&byId[v.hid]){const st={id:v.id,name:v.name,stage:v.stage,quota:v.quota,rs:v.rs,ra:v.ra||0,phone:v.phone||'',up:v.up||0,upd:v.upd||{},rec:{},n:v.n||0};sts[v.id]=st;byId[v.hid].students.push(st)}
+    if(k.startsWith('s_')&&byId[v.hid]){const st={id:v.id,name:v.name,stage:v.stage,quota:v.quota,rs:v.rs,ra:v.ra||0,phone:v.phone||'',up:v.up||0,upd:v.upd||{},tr:v.tr||undefined,rec:{},n:v.n||0};sts[v.id]=st;byId[v.hid].students.push(st)}
   }
   for(const [k,v] of Object.entries(docs)){
     if(k.startsWith('r_')&&sts[v.sid])Object.assign(sts[v.sid].rec,v.days||{});
@@ -889,7 +889,7 @@ function backupSheet(){
   };
   confirmBtn($('#b-go',el),'اضغط مرة أخرى لتأكيد الاستبدال',()=>{
     if(!pending)return;
-    S={rev:Date.now(),halaqat:pending.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage||'مختلطة',off:h.off||{},sched:Array.isArray(h.sched)&&h.sched.length===7?h.sched.map(Boolean):SCHED0.slice(),ws:h.ws===6?6:0,sup:h.sup||'',students:h.students.map(s=>({id:s.id,name:s.name,stage:s.stage||'ابتدائي',quota:+s.quota,rs:+s.rs||1,ra:+s.ra||0,phone:s.phone||'',up:+s.up||0,upd:s.upd||{},rec:s.rec||{}}))}))};
+    S={rev:Date.now(),halaqat:pending.halaqat.map(h=>({id:h.id,name:h.name,stage:h.stage||'مختلطة',off:h.off||{},sched:Array.isArray(h.sched)&&h.sched.length===7?h.sched.map(Boolean):SCHED0.slice(),ws:h.ws===6?6:0,sup:h.sup||'',term:h.term||undefined,students:h.students.map(s=>({tr:s.tr||undefined,id:s.id,name:s.name,stage:s.stage||'ابتدائي',quota:+s.quota,rs:+s.rs||1,ra:+s.ra||0,phone:s.phone||'',up:+s.up||0,upd:s.upd||{},rec:s.rec||{}}))}))};
     persist();closeTop();UI.screen='halaqat';UI.hid=null;UI.open=null;render();toast('تم استرجاع البيانات');
   });
 }
@@ -1398,35 +1398,38 @@ function reportView(hid){
     const top=el.scrollTop,m=weekModel(h,RS.wk);
     if(!h.students.find(s=>s.id===RS.sid))RS.sid=h.students[0]?h.students[0].id:null;
     const isMo=RS.tab==='month',mm=isMo?monthModel(h,RS.mo):null;
-    const isCur=RS.wk>=cur(),canExp=isMo?!!(mm.rows.length&&mm.counted):!!(m.rows.length&&m.counted&&(RS.tab==='general'||RS.sid));
+    const isTm=RS.tab==='term',tm=isTm?termModel(h):null,isWk=!isMo&&!isTm;
+    const isCur=RS.wk>=cur(),canExp=isTm?!!(tm&&tm.rows.length&&tm.counted):isMo?!!(mm.rows.length&&mm.counted):!!(m.rows.length&&m.counted&&(RS.tab==='general'||RS.sid));
     el.innerHTML=`<div class="rep-in">
-      <div class="rep-hdr"><button class="ibtn plain" type="button" data-x aria-label="إغلاق التقرير">${I.back}</button><div><h2>${isMo?'التقرير الشهري':'التقرير الأسبوعي'}</h2><p>${esc(h.name)}</p></div></div>
+      <div class="rep-hdr"><button class="ibtn plain" type="button" data-x aria-label="إغلاق التقرير">${I.back}</button><div><h2>${isTm?'تقرير الترم':isMo?'التقرير الشهري':'التقرير الأسبوعي'}</h2><p>${esc(h.name)}</p></div></div>
       ${isMo?`<div class="wkbar"><button class="btn sm" type="button" data-mo="-1">${I.back}<span>السابق</span></button><div class="wkr"><b>${esc(moTxt(RS.mo))}</b>${RS.mo>=curMo(h)?'<small>آخر 4 أسابيع</small>':'<button class="lnk" type="button" data-mo="cur">العودة لآخر شهر</button>'}</div><button class="btn sm" type="button" data-mo="1"${RS.mo>=curMo(h)?' disabled':''}><span>التالي</span><span style="transform:scaleX(-1);display:grid">${I.back}</span></button></div>`:''}
-      <div class="wkbar"${isMo?' hidden':''}>
+      ${isTm?termBar(h,tm):''}
+      <div class="wkbar"${isWk?'':' hidden'}>
         <button class="btn sm" type="button" data-wk="-1">${I.back}<span>السابق</span></button>
         <div class="wkr"><b>${esc(rangeTxt(RS.wk))}</b>${isCur?'<small>هذا الأسبوع</small>':'<button class="lnk" type="button" data-wk="cur">العودة لهذا الأسبوع</button>'}</div>
         <button class="btn sm" type="button" data-wk="1"${isCur?' disabled':''}><span>التالي</span><span style="transform:scaleX(-1);display:grid">${I.back}</span></button>
       </div>
-      <div class="seg" role="tablist" aria-label="نوع التقرير" style="grid-template-columns:repeat(3,1fr)">
-        <button type="button" role="tab" data-tab="general" aria-selected="${RS.tab==='general'}">التقرير العام للأسبوع</button>
-        <button type="button" role="tab" data-tab="student" aria-selected="${RS.tab==='student'}">تقرير خاص لطالب</button>
-        <button type="button" role="tab" data-tab="month" aria-selected="${isMo}">التقرير الشهري</button>
+      <div class="seg" role="tablist" aria-label="نوع التقرير" style="grid-template-columns:repeat(4,1fr)">
+        <button type="button" role="tab" data-tab="general" aria-selected="${RS.tab==='general'}">الأسبوع</button>
+        <button type="button" role="tab" data-tab="student" aria-selected="${RS.tab==='student'}">لطالب</button>
+        <button type="button" role="tab" data-tab="month" aria-selected="${isMo}">الشهري</button>
+        <button type="button" role="tab" data-tab="term" aria-selected="${isTm}">الترم</button>
       </div>
-      ${isMo?'':`<div class="fld"><span class="lbl">أيام الأسبوع (اضغط على يوم لجعله إجازة أو يوم حلقة)</span><div class="dchips">${chipsHtml(m)}</div>${m.days.some(d=>d.s==='pending')?'<span class="note">اليوم لم يُسجَّل فيه شيء بعد فلم يُحسب. يُحسب بمجرد تسجيل تسميع أي طالب.</span>':''}</div>`}
-      ${isMo?monthHtml(mm,noStudents):RS.tab==='general'?genHtml(m):stuHtml(m)}
-      <div class="rep-foot"><div class="foot2"><button class="btn pri" type="button" data-export${canExp?'':' disabled'}>${I.img}<span>حفظ كصورة</span></button><button class="btn wa" type="button" data-wa${canExp?'':' disabled'}>${I.wa}<span>${RS.tab==='general'||isMo?'إرسال للمشرف':'إرسال لولي الأمر'}</span></button></div>${RS.tab==='general'&&!isMo?`<button class="btn soft block" type="button" data-waall${canExp?'':' disabled'} style="margin-top:8px">إرسال تقارير أولياء الأمور</button>`:''}</div>
+      ${!isWk?'':`<div class="fld"><span class="lbl">أيام الأسبوع (اضغط على يوم لجعله إجازة أو يوم حلقة)</span><div class="dchips">${chipsHtml(m)}</div>${m.days.some(d=>d.s==='pending')?'<span class="note">اليوم لم يُسجَّل فيه شيء بعد فلم يُحسب. يُحسب بمجرد تسجيل تسميع أي طالب.</span>':''}</div>`}
+      ${isTm?termHtml(tm,noStudents):isMo?monthHtml(mm,noStudents):RS.tab==='general'?genHtml(m):stuHtml(m)}
+      <div class="rep-foot"><div class="foot2"><button class="btn pri" type="button" data-export${canExp?'':' disabled'}>${I.img}<span>حفظ كصورة</span></button><button class="btn wa" type="button" data-wa${canExp?'':' disabled'}>${I.wa}<span>${RS.tab==='general'||isMo||isTm?'إرسال للمشرف':'إرسال لولي الأمر'}</span></button></div>${RS.tab==='general'&&!isMo?`<button class="btn soft block" type="button" data-waall${canExp?'':' disabled'} style="margin-top:8px">إرسال تقارير أولياء الأمور</button>`:''}</div>
     </div>`;
     el.scrollTop=top;
   }
   async function doExport(btn){
-    const m=weekModel(h,RS.wk),isS=RS.tab==='student',isM=RS.tab==='month',row=isS?m.rows.find(r=>r.st.id===RS.sid):null;
+    const m=weekModel(h,RS.wk),isS=RS.tab==='student',isM=RS.tab==='month',isT=RS.tab==='term',row=isS?m.rows.find(r=>r.st.id===RS.sid):null;
     btn.disabled=true;const old=btn.innerHTML;btn.textContent='جارٍ تجهيز الصورة…';
     try{
-      const can=isM?await renderMonth(monthModel(h,RS.mo)):await renderReport(isS?'student':'general',m,row);
+      const can=isT?await renderTerm(termModel(h)):isM?await renderMonth(monthModel(h,RS.mo)):await renderReport(isS?'student':'general',m,row);
       const blob=await new Promise(r=>can.toBlob(r,'image/png'));
       if(!blob)throw new Error('no blob');
-      const nm=isM?'التقرير-الشهري':isS?'تقرير-'+row.st.name:'التقرير-العام-للأسبوع';
-      showShot(blob,(nm+'-'+(isM?RS.mo:RS.wk)+'.png').replace(/[\\/:*?"<>|\s]+/g,'-'));
+      const nm=isT?'تقرير-الترم':isM?'التقرير-الشهري':isS?'تقرير-'+row.st.name:'التقرير-العام-للأسبوع';
+      showShot(blob,(nm+'-'+(isT?termModel(h).T.s:isM?RS.mo:RS.wk)+'.png').replace(/[\\/:*?"<>|\s]+/g,'-'));
     }catch(e){toast('تعذّر إنشاء الصورة')}
     finally{btn.disabled=false;btn.innerHTML=old}
   }
@@ -1439,12 +1442,17 @@ function reportView(hid){
     if(mo&&!mo.disabled){const v=mo.dataset.mo;if(v==='cur')RS.mo=curMo(h);else{const n=key(addDays(fromKey(RS.mo),28*Number(v)));if(n>curMo(h))return;RS.mo=n}return draw()}
     const mw=e.target.closest('[data-mwa]');
     if(mw){const mm=monthModel(h,RS.mo),row=mm.rows.find(r=>r.st.id===mw.dataset.mwa);if(!row)return;const n=normPhone(row.st.phone);if(!phoneOk(n)){toast('أضف رقم ولي الأمر من «بيانات الطالب» أولاً');return}return waOpen(n,waMonthText(mm,row))}
+    const tw=e.target.closest('[data-twa]');
+    if(tw){const tm=termModel(h);if(!tm)return;const row=tm.rows.find(r=>r.st.id===tw.dataset.twa);if(!row)return;const n=normPhone(row.st.phone);if(!phoneOk(n)){toast('أضف رقم ولي الأمر من «بيانات الطالب» أولاً');return}return waOpen(n,waTermText(tm,row))}
+    const te=e.target.closest('[data-tedit]');if(te)return termSheet(h,draw);
+    const tp=e.target.closest('[data-tpos]');if(tp){const st=h.students.find(x=>x.id===tp.dataset.tpos);if(st)termPosSheet(h,st,draw);return}
     const t=e.target.closest('[data-tab]');if(t){RS.tab=t.dataset.tab;return draw()}
     const o=e.target.closest('[data-off]');if(o&&!o.disabled){toggleOff(h,o.dataset.off);persist();return draw()}
     const x=e.target.closest('[data-export]');if(x&&!x.disabled)return doExport(x);
     const wal=e.target.closest('[data-waall]');if(wal&&!wal.disabled)return waAllSheet(h,weekModel(h,RS.wk));
     const wa=e.target.closest('[data-wa]');if(wa&&!wa.disabled){
       const m=weekModel(h,RS.wk);
+      if(RS.tab==='term'){const tm=termModel(h);if(!tm)return;return waSupervisor(h,tm,waTermGeneral(tm))}
       if(RS.tab==='month'){const mm=monthModel(h,RS.mo);return waSupervisor(h,mm,waMonthGeneral(mm))}
       if(RS.tab==='general')return waSupervisor(h,m);
       const row=m.rows.find(r=>r.st.id===RS.sid);if(!row)return;
@@ -1554,6 +1562,158 @@ async function renderMonth(m){
     return y+80;
   };
   const IWc0=984-56;
+  const sc=document.createElement('canvas');sc.width=2;sc.height=2;
+  const H=Math.ceil(draw(sc.getContext('2d'),0)),k=H>15000?15000/H:1;
+  const can=document.createElement('canvas');can.width=Math.round(IW*k);can.height=Math.round(H*k);
+  const c=can.getContext('2d');c.scale(k,k);draw(c,H);return can;
+}
+
+/* ================= term report ================= */
+/* الترم: يحدده المعلم أو المشرف بتاريخ بداية ونهاية (h.term={s,e}). وسورة بداية الحفظ ونهايته تُحسب تلقائياً من التسجيل
+   ويمكن تعديلها لكل طالب (st.tr={s1,a1,s2,a2}) لأن ما قبل استخدام التطبيق لم يُسجَّل. */
+const termOf=h=>h&&h.term&&h.term.s&&h.term.e&&h.term.s<=h.term.e?h.term:null;
+const dYear=k=>{const d=fromKey(k);return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()};
+const termTxt=T=>dYear(T.s)+' إلى '+dYear(T.e);
+function termModel(h){
+  const T=termOf(h);if(!T)return null;
+  const end=T.e<today()?T.e:today(),days=[];
+  if(T.s<=end){let ws=weekStartOf(h,T.s);const last=weekStartOf(h,end);
+    for(let g=0;ws<=last&&g<80;g++){weekDayStates(h,ws).forEach(x=>{if(x.k>=T.s&&x.k<=end)days.push(x)});ws=key(addDays(fromKey(ws),7))}}
+  const rows=h.students.map(st=>{
+    const r=studentWeek(h,st,days),t=st.tr||{};
+    r.exams=days.filter(d=>isExam(h,d.k)&&examOf(st,d.k)).map(d=>({k:d.k,e:examOf(st,d.k)}));
+    r.pts=ptsOf(st,T.s,end).tot;
+    r.from=t.s1?{s:t.s1,a:t.a1||0}:r.first?{s:r.first.r.s1,a:r.first.r.a1}:null;
+    r.to=t.s2?{s:t.s2,a:t.a2||0}:r.last?{s:r.last.r.s2,a:r.last.r.a2}:null;
+    r.edited=!!(t.s1||t.s2);
+    r.rl=null;
+    if(r.from&&r.to){const L=linesBetween(r.from.s,r.from.a||1,r.to.s,r.to.a||AC[r.to.s-1]);if(L!=null)r.rl=Math.round(L)}
+    return r;
+  });
+  return{h,T,sk:T.s,end,days,rows,term:true,counted:days.filter(d=>d.s==='counted').length,thuDays:days.filter(d=>d.s==='att').length,running:T.e>=today()};
+}
+const termPages=n=>n==null?'':numTxt(n/15)+' صفحة';
+function termRange(r){
+  if(!r.from&&!r.to)return 'لا يوجد حفظ مسجّل';
+  return 'من '+(r.from?posTxt(r.from.s,r.from.a):'—')+' إلى '+(r.to?posTxt(r.to.s,r.to.a):'—');
+}
+function termBar(h,tm){
+  const T=termOf(h);
+  if(!T)return `<div class="card" style="margin:10px 0"><b>لم يُحدَّد الترم بعد</b><p class="note" style="margin:6px 0 10px">حدّد تاريخ بداية الترم ونهايته ليظهر تقرير الترم.</p><button class="btn pri block" type="button" data-tedit>تحديد بداية ونهاية الترم</button></div>`;
+  return `<div class="wkbar"><div class="wkr"><b>${esc(termTxt(T))}</b><small>${tm.running?'الترم جارٍ حتى اليوم':'انتهى الترم'}</small></div><button class="btn sm" type="button" data-tedit>تعديل</button></div>`;
+}
+function termHtml(m,noStudents){
+  if(!m)return '';
+  if(!m.rows.length)return noStudents;
+  if(!m.counted)return '<div class="empty"><h3>لا توجد أيام محسوبة في هذا الترم</h3><p>لم يبدأ الترم بعد أو لم يُسجَّل فيه شيء.</p></div>';
+  const rows=m.rows,topP=Math.max(0,...rows.map(r=>r.pts)),tops=topP>0?rows.filter(r=>r.pts===topP):[];
+  const ex=rows.filter(r=>r.exams.length);
+  return `<div class="tiles">
+    <div class="tile"><h3>أيام الترم المحسوبة</h3><div class="big">${m.counted}</div><div class="sub">من ${esc(dYear(m.T.s))} إلى ${esc(dYear(m.end))}</div></div>
+    <div class="tile"><h3>أعلى نقاط في الترم</h3>${tops.length?`<div class="big">${tops.map(r=>esc(r.st.name)).join('، ')}</div><div class="sub">${numTxt(topP)} نقطة</div>`:'<div class="sub">لا توجد نقاط بعد.</div>'}</div>
+    ${ex.length?`<div class="tile"><h3>الاختبارات الشهرية</h3><ul>${ex.map(r=>`<li><span>${esc(r.st.name)}</span><b>${r.exams.map(x=>numTxt(examTot(x.e))+' / 30').join('، ')}</b></li>`).join('')}</ul></div>`:''}
+  </div>
+  ${rows.map(r=>`<article class="wrow">
+    <div class="wrow-top"><b>${esc(r.st.name)}</b><span class="badge st-ahead">${numTxt(r.pts)} نقطة</span></div>
+    <p class="note" style="margin:4px 0">حفظ الترم: ${esc(termRange(r))}${r.edited?' (معدَّل)':''}</p>
+    ${r.rl!=null?`<div class="wnums"><span>المقدار <b>${termPages(r.rl)}</b></span><span>≈ <b>${r.rl}</b> سطر</span></div>`:''}
+    <div class="wnums"><span>غاب <b>${r.absent}</b></span><span>لم يسمّع <b>${r.nolog}</b></span>${r.thuDays?`<span>الخميس <b>${r.thuPres}/${r.thuDays}</b></span>`:''}${r.recDays?`<span>الأخطاء <b>${r.errs}</b></span>`:''}</div>
+    ${r.exams.map(x=>`<p class="note" style="margin-top:4px">📝 الاختبار (${dateTxt(x.k)}): ${examTxt(x.e)}</p>`).join('')}
+    <div class="foot2" style="margin-top:8px"><button class="btn soft sm" type="button" data-tpos="${r.st.id}">تعديل سورة البداية</button><button class="btn wa sm" type="button" data-twa="${r.st.id}">${I.wa}إرسال لولي الأمر</button></div>
+  </article>`).join('')}`;
+}
+function waTermText(m,r){
+  const st=r.st,L=['*تقرير الترم للطالب: '+st.name+'*',m.h.name+' · '+termTxt(m.T),''];
+  L.push('حفظ الترم: '+termRange(r));
+  if(r.rl!=null)L.push('المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر)');
+  L.push('الأيام المحسوبة: '+m.counted);
+  if(r.absent)L.push('أيام الغياب: '+r.absent);
+  if(r.nolog)L.push('أيام لم يسمّع فيها: '+r.nolog);
+  if(r.thuDays)L.push('حضور الخميس: '+r.thuPres+' من '+r.thuDays);
+  if(r.recDays)L.push('مجموع أخطاء الحفظ: '+r.errs);
+  L.push('نقاط الترم: '+numTxt(r.pts));
+  r.exams.forEach(x=>L.push('📝 الاختبار الشهري ('+dateTxt(x.k)+'): '+examTxt(x.e)));
+  L.push('');L.push('حلقات أبوبكر الصديق');
+  return L.join('\n');
+}
+function waTermGeneral(m){
+  const L=['*تقرير الترم العام*',m.h.name+' · '+termTxt(m.T),''];
+  if(!m.counted||!m.rows.length)L.push('لا توجد أيام محسوبة في هذا الترم.');
+  else{
+    L.push('الأيام المحسوبة: '+m.counted);L.push('');
+    m.rows.slice().sort((a,b)=>b.pts-a.pts).forEach(r=>L.push('• '+r.st.name+' — '+(r.rl!=null?termPages(r.rl)+' · ':'')+numTxt(r.pts)+' نقطة'+(r.absent?' — غاب '+dayTxt(r.absent):'')+(r.exams.length?' — الاختبار: '+r.exams.map(x=>numTxt(examTot(x.e))+'/30').join('، '):'')));
+  }
+  L.push('');L.push('حلقات أبوبكر الصديق');
+  return L.join('\n');
+}
+function termSheet(h,after){
+  const T=termOf(h)||{};
+  const el=sheet('الترم','حدّد بداية الترم ونهايته',`
+    <div class="fld"><label for="t-s">بداية الترم</label><input id="t-s" class="inp" type="date" value="${T.s||''}"></div>
+    <div class="fld"><label for="t-e">نهاية الترم</label><input id="t-e" class="inp" type="date" value="${T.e||''}"></div>
+    <p class="note">يُحسب تقرير الترم من تاريخ البداية إلى النهاية (أو إلى اليوم إن لم ينتهِ الترم). يمكنك تعديل التاريخين لاحقاً.</p>
+    <p class="msg" id="t-m" role="alert"></p>`,
+    `<button class="btn pri block" type="button" id="t-go">حفظ</button>${h.term?'<button class="btn danger block" type="button" id="t-del">إلغاء تحديد الترم</button>':''}`);
+  $('#t-go',el).onclick=()=>{
+    const a=$('#t-s',el).value,b=$('#t-e',el).value,m=$('#t-m',el);
+    if(!a||!b){m.textContent='اختر تاريخ البداية والنهاية.';return}
+    if(a>b){m.textContent='تاريخ النهاية قبل تاريخ البداية.';return}
+    h.term={s:a,e:b};persist();closeTop();after&&after();render();toast('تم حفظ الترم');
+  };
+  const d=$('#t-del',el);if(d)confirmBtn(d,'اضغط مرة أخرى للإلغاء',()=>{delete h.term;persist();closeTop();after&&after();render();toast('أُلغي تحديد الترم')});
+}
+function termPosSheet(h,st,after){
+  const m=termModel(h),r=m&&m.rows.find(x=>x.st.id===st.id)||{};
+  const t=st.tr||{};
+  const v={s1:r.from?r.from.s:st.rs,a1:r.from&&r.from.a?r.from.a:'',s2:r.to?r.to.s:st.rs,a2:r.to&&r.to.a?r.to.a:''};
+  const el=sheet('حفظ الترم',st.name,`
+    <p class="note">بعض السور قبل استخدام التطبيق لم تُسجَّل. عدّل سورة البداية (وآيتها إن أردت) ونهاية الحفظ ليظهر المدى الصحيح في تقرير الترم.</p>
+    <div class="fld"><span class="lbl">بداية الحفظ في الترم</span>
+      <div class="pos"><select id="p-s1" class="sel" aria-label="سورة البداية">${surahOpts(v.s1)}</select>
+      <input id="p-a1" class="inp" type="number" inputmode="numeric" min="1" value="${v.a1}" placeholder="الآية" aria-label="آية البداية"></div></div>
+    <div class="fld"><span class="lbl">نهاية الحفظ في الترم</span>
+      <div class="pos"><select id="p-s2" class="sel" aria-label="سورة النهاية">${surahOpts(v.s2)}</select>
+      <input id="p-a2" class="inp" type="number" inputmode="numeric" min="1" value="${v.a2}" placeholder="الآية" aria-label="آية النهاية"></div>
+      <span class="note">الحفظ ينزل من السورة الأعلى رقماً إلى الأقل، فتكون سورة البداية هي الأعلى رقماً.</span></div>
+    <p class="msg" id="p-m" role="alert"></p>`,
+    `<button class="btn pri block" type="button" id="p-go">حفظ</button>${t.s1||t.s2?'<button class="btn soft block" type="button" id="p-auto">العودة للحساب التلقائي</button>':''}`);
+  const g=i=>$(i,el),num=x=>{const n=parseInt(x,10);return Number.isFinite(n)&&n>0?n:0};
+  g('#p-go').onclick=()=>{
+    const s1=+g('#p-s1').value,s2=+g('#p-s2').value,a1=num(g('#p-a1').value),a2=num(g('#p-a2').value),m=g('#p-m');
+    if(a1>AC[s1-1]||a2>AC[s2-1]){m.textContent='رقم الآية أكبر من عدد آيات السورة.';return}
+    if(s1<s2){m.textContent=rangeMsg(s1,s2);return}
+    if(s1===s2&&a1&&a2&&a2<a1){m.textContent=rangeMsg(s1,s2);return}
+    st.tr={s1,s2};if(a1)st.tr.a1=a1;if(a2)st.tr.a2=a2;
+    persist();closeTop();after&&after();toast('تم تعديل حفظ الترم');
+  };
+  const au=g('#p-auto');if(au)au.onclick=()=>{delete st.tr;persist();closeTop();after&&after();toast('عاد للحساب التلقائي')};
+}
+async function renderTerm(m){
+  await ensureFonts();
+  const draw=(c,Hf)=>{
+    const P=painter(c);let y=0;
+    if(Hf){c.fillStyle=CP.bg;c.fillRect(0,0,IW,Hf);c.fillStyle=CP.green;c.fillRect(0,0,IW,306)}
+    P.t('حلقات أبوبكر الصديق',XR,84,{s:42,w:700,c:'rgba(255,255,255,.86)',f:'"Aref Ruqaa",serif'});
+    P.t('تقرير الترم',XR,170,{s:62,w:800,c:'#FFFFFF'});
+    P.t(P.fit(m.h.name,984,38,700),XR,226,{s:38,w:700,c:'#FFFFFF'});
+    P.t(termTxt(m.T),XR,272,{s:30,w:500,c:'rgba(255,255,255,.9)'});
+    y=346;const rows=m.rows,pad=28,IWc0=984-56;
+    P.t('الأيام المحسوبة: '+m.counted+' · عدد الطلاب '+rows.length,XR,y+8,{s:28,w:700,c:CP.deep});y+=40;
+    for(const r of rows){
+      const ex=r.exams.length,ch=232+(ex?44:0),top=y;
+      P.rr(IM,top,984,ch,22,CP.bg,CP.line,2);
+      const stl=numTxt(r.pts)+' نقطة',pw=P.tw(stl,28,800)+44;
+      P.pill(stl,IM+pad+pw,top+52,CP.st.ahead[0],CP.st.ahead[1],28);
+      P.t(P.fit(r.st.name,984-pad*2-pw-24,40,800),XR-pad,top+64,{s:40,w:800});
+      P.t(P.fit('حفظ الترم: '+termRange(r),IWc0,28,700),XR-pad,top+116,{s:28,w:700,c:CP.deep});
+      P.t(r.rl!=null?'المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر)':'—',XR-pad,top+160,{s:30,w:800});
+      P.t('غاب '+r.absent+' · لم يسمّع '+r.nolog+(r.thuDays?' · الخميس '+r.thuPres+'/'+r.thuDays:'')+(r.recDays?' · الأخطاء '+r.errs:''),XR-pad,top+206,{s:26,w:500,c:CP.muted});
+      if(ex)P.t(P.fit('الاختبار الشهري: '+r.exams.map(x=>numTxt(examTot(x.e))+' من 30').join('، '),IWc0,26,800),XR-pad,top+250,{s:26,w:800,c:CP.deep});
+      y+=ch+18;
+    }
+    P.t('صدر بتاريخ '+dateTxt(today())+' '+new Date().getFullYear(),IW/2,y+34,{s:24,w:500,c:CP.muted,a:'center'});
+    return y+80;
+  };
   const sc=document.createElement('canvas');sc.width=2;sc.height=2;
   const H=Math.ceil(draw(sc.getContext('2d'),0)),k=H>15000?15000/H:1;
   const can=document.createElement('canvas');can.width=Math.round(IW*k);can.height=Math.round(H*k);
