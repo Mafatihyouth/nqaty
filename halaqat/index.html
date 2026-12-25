@@ -1587,7 +1587,6 @@ function termModel(h){
     r.from=t.s1?{s:t.s1,a:t.a1||0}:r.first?{s:r.first.r.s1,a:r.first.r.a1}:null;
     r.to=t.s2?{s:t.s2,a:t.a2||0}:r.last?{s:r.last.r.s2,a:r.last.r.a2}:null;
     r.edited=!!(t.s1||t.s2);
-    r.avg=days.filter(d=>d.s==='counted').length?r.done/15/days.filter(d=>d.s==='counted').length:0;
     r.rl=null;
     if(r.from&&r.to){const L=linesBetween(r.from.s,r.from.a||1,r.to.s,r.to.a||AC[r.to.s-1]);if(L!=null)r.rl=Math.round(L)}
     return r;
@@ -1617,7 +1616,10 @@ function termExamSheet(h,st,after){
   };
   const d=$('#x-del',el);if(d)confirmBtn(d,'اضغط مرة أخرى للمسح',()=>{delete st.tx;persist();closeTop();after&&after();toast('تم مسح الدرجات')});
 }
-const avgTxt=n=>numTxt(Math.round(n*100)/100)+' وجه';
+const avgTxt=n=>numTxt(Math.round(n*10)/10)+' وجه';
+const pgOf=r=>(r.rl!=null?r.rl:r.done)/15;
+const termAvg=m=>m.rows.length?m.rows.reduce((a,r)=>a+pgOf(r),0)/m.rows.length:0;
+const termSum=m=>m.rows.reduce((a,r)=>a+pgOf(r),0);
 const termPages=n=>n==null?'':numTxt(n/15)+' صفحة';
 function termRange(r){
   if(!r.from&&!r.to)return 'لا يوجد حفظ مسجّل';
@@ -1636,7 +1638,7 @@ function termHtml(m,noStudents){
   const ex=rows.filter(r=>r.exams.length);
   return `<div class="tiles">
     <div class="tile"><h3>أيام الترم المحسوبة</h3><div class="big">${m.counted}</div><div class="sub">من ${esc(dYear(m.T.s))} إلى ${esc(dYear(m.end))}</div></div>
-    <div class="tile"><h3>متوسط الإنجاز اليومي للحلقة</h3><div class="big">${avgTxt(rows.reduce((a,r)=>a+r.avg,0)/rows.length)}</div><div class="sub">لكل طالب في اليوم الواحد (الوجه = 15 سطراً)</div></div>
+    <div class="tile"><h3>متوسط الأوجه المنجزة للطالب</h3><div class="big">${avgTxt(termAvg(m))}</div><div class="sub">مجموع ما أنجزه الطلاب ${avgTxt(termSum(m))} ÷ ${rows.length} طالب</div></div>
     <div class="tile"><h3>أعلى نقاط في الترم</h3>${tops.length?`<div class="big">${tops.map(r=>esc(r.st.name)).join('، ')}</div><div class="sub">${numTxt(topP)} نقطة</div>`:'<div class="sub">لا توجد نقاط بعد.</div>'}</div>
     ${ex.length?`<div class="tile"><h3>الاختبارات الشهرية</h3><ul>${ex.map(r=>`<li><span>${esc(r.st.name)}</span><b>${r.exams.map(x=>numTxt(examTot(x.e))+' / 30').join('، ')}</b></li>`).join('')}</ul></div>`:''}
   </div>
@@ -1644,7 +1646,6 @@ function termHtml(m,noStudents){
     <div class="wrow-top"><b>${esc(r.st.name)}</b><span class="badge st-ahead">${numTxt(r.pts)} نقطة</span></div>
     <p class="note" style="margin:4px 0">حفظ الترم: ${esc(termRange(r))}${r.edited?' (معدَّل)':''}</p>
     ${r.rl!=null?`<div class="wnums"><span>المقدار <b>${termPages(r.rl)}</b></span><span>≈ <b>${r.rl}</b> سطر</span></div>`:''}
-    <div class="wnums"><span>متوسط الإنجاز اليومي <b>${avgTxt(r.avg)}</b></span></div>
     <div class="wnums"><span>غاب <b>${r.absent}</b></span><span>لم يسمّع <b>${r.nolog}</b></span>${r.thuDays?`<span>الخميس <b>${r.thuPres}/${r.thuDays}</b></span>`:''}${r.recDays?`<span>الأخطاء <b>${r.errs}</b></span>`:''}</div>
     ${r.exams.map(x=>`<p class="note" style="margin-top:4px">📝 الاختبار (${dateTxt(x.k)}): ${examTxt(x.e)}</p>`).join('')}
     ${r.st.tx?`<div class="exam" style="margin-top:8px"><b>اختبار نهاية الترم: ${numTxt(txTot(r.st.tx))} من 100</b><p class="note" style="margin-top:4px">الأسئلة ${numTxt(txQ(r.st.tx))}/50 · المواظبة ${numTxt(+r.st.tx.mw||0)}/20 · الضبط ${numTxt(+r.st.tx.dh||0)}/10 · الإنجاز ${numTxt(+r.st.tx.en||0)}/10 · السلوك ${numTxt(+r.st.tx.sl||0)}/10</p></div>`:''}
@@ -1656,7 +1657,6 @@ function waTermText(m,r){
   const st=r.st,L=['*تقرير الترم للطالب: '+st.name+'*',m.h.name+' · '+termTxt(m.T),''];
   L.push('حفظ الترم: '+termRange(r));
   if(r.rl!=null)L.push('المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر)');
-  L.push('متوسط الإنجاز اليومي: '+avgTxt(r.avg));
   L.push('الأيام المحسوبة: '+m.counted);
   if(r.absent)L.push('أيام الغياب: '+r.absent);
   if(r.nolog)L.push('أيام لم يسمّع فيها: '+r.nolog);
@@ -1672,8 +1672,8 @@ function waTermGeneral(m){
   const L=['*تقرير الترم العام*',m.h.name+' · '+termTxt(m.T),''];
   if(!m.counted||!m.rows.length)L.push('لا توجد أيام محسوبة في هذا الترم.');
   else{
-    L.push('الأيام المحسوبة: '+m.counted+' · متوسط الحلقة: '+avgTxt(m.rows.reduce((a,r)=>a+r.avg,0)/m.rows.length)+' يومياً');L.push('');
-    m.rows.slice().sort((a,b)=>b.pts-a.pts).forEach(r=>L.push('• '+r.st.name+' — '+(r.rl!=null?termPages(r.rl)+' · ':'')+'متوسط '+avgTxt(r.avg)+' · '+numTxt(r.pts)+' نقطة'+(r.absent?' — غاب '+dayTxt(r.absent):'')+(r.exams.length?' — الاختبار: '+r.exams.map(x=>numTxt(examTot(x.e))+'/30').join('، '):'')+(r.st.tx?' — اختبار الترم: '+numTxt(txTot(r.st.tx))+'/100':'')));
+    L.push('الأيام المحسوبة: '+m.counted+' · متوسط الأوجه المنجزة للطالب: '+avgTxt(termAvg(m))+' (المجموع '+avgTxt(termSum(m))+' لـ '+m.rows.length+' طالب)');L.push('');
+    m.rows.slice().sort((a,b)=>b.pts-a.pts).forEach(r=>L.push('• '+r.st.name+' — '+(r.rl!=null?termPages(r.rl)+' · ':'')+numTxt(r.pts)+' نقطة'+(r.absent?' — غاب '+dayTxt(r.absent):'')+(r.exams.length?' — الاختبار: '+r.exams.map(x=>numTxt(examTot(x.e))+'/30').join('، '):'')+(r.st.tx?' — اختبار الترم: '+numTxt(txTot(r.st.tx))+'/100':'')));
   }
   L.push('');L.push('حلقات أبوبكر الصديق');
   return L.join('\n');
@@ -1730,7 +1730,7 @@ async function renderTerm(m){
     P.t(P.fit(m.h.name,984,38,700),XR,226,{s:38,w:700,c:'#FFFFFF'});
     P.t(termTxt(m.T),XR,272,{s:30,w:500,c:'rgba(255,255,255,.9)'});
     y=346;const rows=m.rows,pad=28,IWc0=984-56;
-    P.t('الأيام المحسوبة: '+m.counted+' · عدد الطلاب '+rows.length+' · متوسط الحلقة '+avgTxt(rows.length?rows.reduce((a,r)=>a+r.avg,0)/rows.length:0),XR,y+8,{s:28,w:700,c:CP.deep});y+=40;
+    P.t('الأيام المحسوبة: '+m.counted+' · عدد الطلاب '+rows.length+' · متوسط الأوجه للطالب '+avgTxt(termAvg(m)),XR,y+8,{s:28,w:700,c:CP.deep});y+=40;
     for(const r of rows){
       const ex=r.exams.length,tx=r.st.tx,ch=232+(ex?44:0)+(tx?92:0),top=y;
       P.rr(IM,top,984,ch,22,CP.bg,CP.line,2);
@@ -1738,7 +1738,7 @@ async function renderTerm(m){
       P.pill(stl,IM+pad+pw,top+52,CP.st.ahead[0],CP.st.ahead[1],28);
       P.t(P.fit(r.st.name,984-pad*2-pw-24,40,800),XR-pad,top+64,{s:40,w:800});
       P.t(P.fit('حفظ الترم: '+termRange(r),IWc0,28,700),XR-pad,top+116,{s:28,w:700,c:CP.deep});
-      P.t((r.rl!=null?'المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر) · ':'')+'المتوسط اليومي: '+avgTxt(r.avg),XR-pad,top+160,{s:30,w:800});
+      P.t(r.rl!=null?'المقدار: '+termPages(r.rl)+' (≈ '+r.rl+' سطر)':'—',XR-pad,top+160,{s:30,w:800});
       P.t('غاب '+r.absent+' · لم يسمّع '+r.nolog+(r.thuDays?' · الخميس '+r.thuPres+'/'+r.thuDays:'')+(r.recDays?' · الأخطاء '+r.errs:''),XR-pad,top+206,{s:26,w:500,c:CP.muted});
       if(ex)P.t(P.fit('الاختبار الشهري: '+r.exams.map(x=>numTxt(examTot(x.e))+' من 30').join('، '),IWc0,26,800),XR-pad,top+250,{s:26,w:800,c:CP.deep});
       if(tx){const ty=top+232+(ex?44:0);
